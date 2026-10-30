@@ -1,7 +1,7 @@
 // 🚫 本文件为个人本地 VS Code 设置，仅供自己使用，不推荐加入 Git 管理
 {
   // ✅ 指定 CMake 项目的源代码目录（用于 CMake 插件）
-  "cmake.sourceDirectory": "/Users/jobs/Documents/GitHub/JobsFlutterBaseConfig/jobs_flutter_base_config/linux",
+  "cmake.sourceDirectory": "${workspaceFolder}/linux",
 
   // ✅ Java 编译时的空值分析模式（自动启用 null 安全检查）
   "java.compile.nullAnalysis.mode": "automatic",

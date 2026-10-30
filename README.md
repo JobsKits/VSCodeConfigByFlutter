@@ -18,6 +18,8 @@
 
 本仓集中保存 Flutter 项目的 Visual Studio Code 配置与注入入口。
 
+`settings.json` 的 CMake 源码目录为 `${workspaceFolder}/linux`，按当前打开的 Flutter 工程解析，不依赖配置作者的仓库位置；工程需包含 Linux 平台目录才能使用这项构建配置。变量语义见 [CMake Tools 官方说明](https://github.com/microsoft/vscode-cmake-tools/blob/main/docs/cmake-settings.md)。FVM / Dart SDK 位置同样使用工程内相对路径；复制工程时须按其版本配置准备实际 SDK。
+
 ## 一、<span id="repository-layout">目录结构</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 ```text
