@@ -1,6 +1,10 @@
 #!/bin/zsh
 # shell: zsh
-# 下载完成并校验四份配置后才替换 .vscode；原目录保留为独立备份。
+# 脚本自述：
+# - 脚本名称：【MacOS】💉VSCode配置注入@当前项目.command
+# - 核心用途：从指定仓库下载四份配置，核对后替换本工程 .vscode。
+# - 影响范围：包装目录上一级的 .vscode；已有配置保留为独立备份。
+# - 保护边界：--help / --dry-run 只读；真实写入只需原有一次 YES 确认，Ctrl+C 取消。
 # >>> Jobs terminal style protection v1 >>>
 # 临时保护当前终端配色，业务进程自行管理原有退出清理。
 jobs_terminal_style_run() {
@@ -56,6 +60,7 @@ jobs_terminal_style_run() {
     jobs_style_stty=$(stty -g 2>/dev/null < /dev/tty) || jobs_terminal_style_plain "$@"
     jobs_style_saved=''
     jobs_style_saved_rows=''
+    jobs_style_original_rows=''
     jobs_style_applied_rows=''
     jobs_style_changed=0
     jobs_style_applied_complete=0
@@ -64,7 +69,7 @@ jobs_terminal_style_run() {
     jobs_style_exit_status=0
     jobs_style_esc=$(printf '\033')
     jobs_style_bel=$(printf '\007')
-    # 完整颜色帧有界重发；仅退出恢复容忍帧外回车和明确方向键。
+    # 完整颜色帧有界重发；设置核验与退出恢复容忍帧外回车和明确方向键。
     jobs_terminal_style_query() {
         jobs_style_query_key=$1
         jobs_style_reply=''
@@ -90,8 +95,8 @@ jobs_terminal_style_run() {
                 jobs_style_piece=${jobs_style_piece%.}
                 jobs_style_query_buffer=$jobs_style_query_buffer$jobs_style_piece
                 while [ -n "$jobs_style_query_buffer" ]; do
-                    # 仅退出恢复阶段允许帧外的明确控制键，普通文字仍然失败。
-                    if [ "$jobs_style_query_phase" = cleanup ]; then
+                    # 设置核验与退出恢复阶段允许帧外的明确控制键，普通文字仍然失败。
+                    if [ "$jobs_style_query_phase" = cleanup ] || [ "$jobs_style_query_phase" = applied ]; then
                         jobs_style_query_control_sequence=''
                         jobs_style_query_control_partial=0
                         case $jobs_style_query_buffer in
@@ -123,9 +128,9 @@ jobs_terminal_style_run() {
                             done
                         fi
                         if [ -n "$jobs_style_query_control_sequence" ]; then
-                            jobs_style_cleanup_control_keys=$(( ${jobs_style_cleanup_control_keys:-0} + 1 ))
-                            if [ "$jobs_style_cleanup_control_keys" -gt 64 ]; then
-                                jobs_style_query_failure='退出恢复期间已识别控制键超过 64 个，已停止自动恢复'
+                            jobs_style_phase_control_keys=$(( ${jobs_style_phase_control_keys:-0} + 1 ))
+                            if [ "$jobs_style_phase_control_keys" -gt 64 ]; then
+                                jobs_style_query_failure='本阶段已识别控制键超过 64 个，已停止自动恢复'
                                 return 1
                             fi
                             jobs_style_query_buffer=${jobs_style_query_buffer#"$jobs_style_query_control_sequence"}
@@ -259,6 +264,48 @@ jobs_terminal_style_run() {
             }
         '
     }
+    # 核验中断时重新读取当前值，只撤回仍等于本轮目标值的颜色。
+    jobs_terminal_style_rollback() {
+        jobs_style_rollback_issue='无法读取或设置原终端输入模式'
+        jobs_style_rollback_safe=''
+        jobs_style_rollback_conflicts=''
+        jobs_style_phase_control_keys=0
+        jobs_style_stty=$(stty -g 2>/dev/null < /dev/tty) || jobs_style_stty=''
+        if [ -n "$jobs_style_stty" ] && stty -echo -icanon min 0 time 1 2>/dev/null < /dev/tty; then
+            jobs_style_query_active=1
+            jobs_style_rollback_ok=1
+            while IFS='|' read -r jobs_style_key jobs_style_original_normalized jobs_style_original; do
+                [ -n "$jobs_style_key" ] || continue
+                if ! jobs_terminal_style_query "$jobs_style_key" cleanup; then
+                    jobs_style_rollback_ok=0
+                    jobs_style_rollback_issue="回退颜色项 $jobs_style_key：$jobs_style_query_failure"
+                    break
+                fi
+                if [ "$jobs_style_normalized" = "$jobs_style_original_normalized" ]; then
+                    continue
+                elif jobs_terminal_style_accepts_target "$jobs_style_key"; then
+                    jobs_style_rollback_safe=$jobs_style_rollback_safe$jobs_style_original
+                else
+                    jobs_style_rollback_conflicts="$jobs_style_rollback_conflicts $jobs_style_key"
+                fi
+            done <<JOBS_STYLE_ROLLBACK
+$jobs_style_original_rows
+JOBS_STYLE_ROLLBACK
+            stty "$jobs_style_stty" 2>/dev/null < /dev/tty || { jobs_style_rollback_ok=0; jobs_style_rollback_issue='无法恢复原终端输入模式'; }
+            jobs_style_query_active=0
+            if [ "$jobs_style_rollback_ok" = 1 ] && printf '%s\033[0m' "$jobs_style_rollback_safe" > /dev/tty; then
+                if [ -z "$jobs_style_rollback_conflicts" ]; then
+                    rm -f "$jobs_style_recovery"
+                    rmdir "${jobs_style_recovery%/*}" 2>/dev/null || :
+                    return 0
+                fi
+                printf '检测到运行期间的配色变更，已保留这些项：%s\n' "$jobs_style_rollback_conflicts" >&2
+                jobs_style_rollback_issue="核验中断后检测到其它配色变更：$jobs_style_rollback_conflicts"
+            fi
+        fi
+        printf '终端配色未能安全自动恢复（%s）；确认覆盖当前配色后可运行：sh "%s"\n' "$jobs_style_rollback_issue" "$jobs_style_recovery" >&2
+        return 1
+    }
     # 检测到后续改色时只恢复仍由本次保护持有的项，保留独立恢复入口。
     jobs_terminal_style_cleanup() {
         jobs_style_result=$1
@@ -267,12 +314,24 @@ jobs_terminal_style_run() {
             stty "$jobs_style_stty" 2>/dev/null < /dev/tty || :
             jobs_style_query_active=0
         fi
+        if [ "$jobs_style_changed" = 1 ] && [ "$jobs_style_applied_complete" != 1 ]; then
+            if jobs_terminal_style_rollback; then
+                jobs_style_changed=0
+            else
+                [ "$jobs_style_result" -ne 0 ] || jobs_style_result=1
+            fi
+            if [ "${2:-}" = continue ]; then
+                jobs_style_cleanup_status=$jobs_style_result
+                return 0
+            fi
+            exit "$jobs_style_result"
+        fi
         if [ "$jobs_style_changed" = 1 ]; then
             jobs_style_cleanup_ok=0
             jobs_style_cleanup_issue='无法读取或设置原终端输入模式，或临时配色未完成核验'
             jobs_style_conflicts=''
             jobs_style_restore_safe=''
-            jobs_style_cleanup_control_keys=0
+            jobs_style_phase_control_keys=0
             if [ "$jobs_style_applied_complete" = 1 ]; then
                 jobs_style_stty=$(stty -g 2>/dev/null < /dev/tty) || jobs_style_stty=''
                 if [ -n "$jobs_style_stty" ] && stty -echo -icanon min 0 time 1 2>/dev/null < /dev/tty; then
@@ -332,6 +391,8 @@ JOBS_STYLE_APPLIED
             break
         fi
         jobs_style_saved=$jobs_style_saved$jobs_style_reply
+        jobs_style_original_rows="$jobs_style_original_rows$jobs_style_key|$jobs_style_normalized|$jobs_style_reply
+"
         jobs_style_saved_rows="$jobs_style_saved_rows$jobs_style_key|$jobs_style_reply
 "
     done
@@ -367,9 +428,10 @@ JOBS_STYLE_APPLIED
     jobs_style_query_active=1
     jobs_style_probe_ok=1
     jobs_style_targets_ok=1
+    jobs_style_phase_control_keys=0
     while IFS='|' read -r jobs_style_key jobs_style_original; do
         [ -n "$jobs_style_key" ] || continue
-        if ! jobs_terminal_style_query "$jobs_style_key"; then
+        if ! jobs_terminal_style_query "$jobs_style_key" applied; then
             jobs_style_probe_ok=0
             break
         fi
@@ -384,11 +446,19 @@ JOBS_STYLE_ORIGINAL
     stty "$jobs_style_stty" 2>/dev/null < /dev/tty || { jobs_style_exit_status=1; exit 1; }
     jobs_style_query_active=0
     if [ "$jobs_style_probe_ok" != 1 ]; then
-        printf '%s\n' '无法核实本次临时配色，已停止启动业务。' >&2
-        jobs_style_exit_status=1
-        exit 1
+        printf '临时配色核验失败（颜色项 %s：%s），正在核对原色恢复。\n' "$jobs_style_key" "$jobs_style_query_failure" >&2
+        jobs_terminal_style_cleanup 0 continue
+        jobs_style_changed=0
+        if [ "$jobs_style_cleanup_status" != 0 ]; then
+            jobs_style_exit_status=1
+            exit 1
+        fi
+        trap 'jobs_style_exit_status=129; jobs_terminal_style_cleanup 129 continue; jobs_style_changed=0; exit 129' HUP
+        trap 'jobs_style_exit_status=130; jobs_terminal_style_cleanup 130 continue; jobs_style_changed=0; exit 130' INT
+        trap 'jobs_style_exit_status=143; jobs_terminal_style_cleanup 143 continue; jobs_style_changed=0; exit 143' TERM
+        printf '%s\n' '已恢复原配色并使用纯文本。' >&2
+        jobs_terminal_style_plain "$@"
     fi
-    jobs_style_applied_complete=1
     if [ "$jobs_style_targets_ok" != 1 ]; then
         jobs_terminal_style_cleanup 0 continue
         jobs_style_changed=0
@@ -402,6 +472,7 @@ JOBS_STYLE_ORIGINAL
         printf '%s\n' '终端未接受本次配色，已恢复原配色并使用纯文本。' >&2
         jobs_terminal_style_plain "$@"
     fi
+    jobs_style_applied_complete=1
     printf '%s\n' '本次终端已临时使用黑底白字。' >&2
     JOBS_TERMINAL_STYLE_TTY=$jobs_style_tty
     JOBS_TERMINAL_STYLE_OWNER=$$
@@ -454,10 +525,14 @@ jobs_terminal_style_bootstrap "$0" "$@"
 # <<< Jobs terminal style protection v1 <<<
 
 SCRIPT_SOURCE="${(%):-%x}"
-SCRIPT_DIR="${SCRIPT_SOURCE:A:h}"
+SCRIPT_DIR="${SCRIPT_SOURCE:A:h:h}"
 
-main() {
+# 只核对运行时，不擅自安装系统工具。
+ensure_python_runtime() {
   command -v python3 >/dev/null || { print -u2 -- '需要 Python 3；不会自动安装。'; return 1; }
+}
+# Python 负责参数解析、原有一次 YES 确认和原子替换；Shell 不重复询问。
+run_configuration_injector() {
   local injector_code
   injector_code="$(cat <<'PYTHON'
 import argparse
@@ -469,25 +544,229 @@ import subprocess
 import sys
 import tempfile
 
+# JOBS_INPUT_CHOICE_STYLE_BEGIN
+# 仅渲染终端提示选项；输入、默认值、EOF 和取消继续由原调用负责。
+import os as _jobs_prompt_os
+import re as _jobs_prompt_re
+import sys as _jobs_prompt_sys
+
+
+"""Inlineable native Python URL display helpers; no I/O or environment mutation."""
+import re as _jobs_url_re
+
+
+# 只提取展示副本中的URL；查询、编码和配对括号保持原文。
+def jobs_url_ranges(text):
+    pattern = r'''[A-Za-z][A-Za-z0-9+.-]*://[^\s<>"'\x1b]+'''
+    punctuation = '，。；：！？、（）【】《》「」『』“”‘’'
+    result = []
+    offset = 0
+    while True:
+        match = _jobs_url_re.search(pattern, text[offset:])
+        if match is None:
+            return result
+        start = offset + match.start()
+        url = match.group()
+        for mark in punctuation:
+            at = url.find(mark)
+            if at >= 0:
+                url = url[:at]
+        while url:
+            last = url[-1]
+            unmatched = any(last == close and url.count(close) > url.count(opening)
+                            for opening, close in (('(', ')'), ('[', ']'), ('{', '}')))
+            if last in '.,;:!?' or unmatched:
+                url = url[:-1]
+            else:
+                break
+        result.append((start, start + len(url)))
+        offset = start + len(url)
+
+
+# 遮蔽地址，避免选项分段把URL路径中的Enter或查询分隔符当成询问语法。
+def jobs_url_mask(text):
+    output, tokens, offset, number = [], [], 0, 0
+    for start, end in jobs_url_ranges(text):
+        number += 1
+        token = '\x02U' + str(number) + '\x03'
+        while token in text:
+            number += 1
+            token = '\x02U' + str(number) + '\x03'
+        output.extend((text[offset:start], token))
+        tokens.append((token, text[start:end]))
+        offset = end
+    output.append(text[offset:])
+    return ''.join(output), tokens
+
+
+# 只给展示字符串着色，ANSI单独映射到可见字符，原上下文样式按顺序恢复。
+def jobs_url_render(text, color=False):
+    control = _jobs_url_re.compile(r'\x1b\][^\x1b\x07]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]')
+    sgr = _jobs_url_re.compile(r'\x1b\[[0-9;:]*m')
+    value = control.sub(lambda match: match.group() if color and sgr.fullmatch(match.group()) else '', str(text))
+    if not color:
+        return value
+    styles, pieces, length, offset = {}, [], 0, 0
+    for match in sgr.finditer(value):
+        part = value[offset:match.start()]
+        pieces.append(part)
+        length += len(part)
+        styles[length] = styles.get(length, '') + match.group()
+        offset = match.end()
+    pieces.append(value[offset:])
+    visible = ''.join(pieces)
+    ranges = jobs_url_ranges(visible)
+    starts = {start for start, _ in ranges}
+    ends = {end - 1 for _, end in ranges}
+    active, output, in_url = '', [], False
+    for index in range(len(visible) + 1):
+        if index in styles:
+            tokens = styles[index]
+            output.append(tokens)
+            for match in sgr.finditer(tokens):
+                token = match.group()
+                fields = token[2:-1].split(';')
+                reset, item = token == '\x1b[m', 0
+                while item < len(fields):
+                    field = fields[item]
+                    if field == '0':
+                        reset = True
+                    if field in ('38', '48', '58') and item + 1 < len(fields):
+                        mode = fields[item + 1]
+                        item += 4 if mode == '2' else 2 if mode == '5' else 0
+                    item += 1
+                if reset:
+                    active = ''
+                active += token
+            if in_url:
+                output.append('\x1b[32;4m')
+        if index == len(visible):
+            break
+        if index in starts:
+            output.append('\x1b[32;4m')
+            in_url = True
+        output.append(visible[index])
+        if index in ends:
+            output.extend(('\x1b[0m', active))
+            in_url = False
+    return ''.join(output)
+
+
+def jobs_prompt_render(text, stream=None, question=False):
+    """显式询问突出青色题干；日志与普通展示仅保持原选项样式。"""
+    stream = _jobs_prompt_sys.stdout if stream is None else stream
+    plain = jobs_url_render(text, color=False)
+    environment = _jobs_prompt_os.environ
+    if ('NO_COLOR' in environment or not environment.get('TERM') or
+            environment.get('TERM') == 'dumb' or environment.get('PLAIN_OUTPUT') == '1' or
+            environment.get('IS_SOURCETREE_RUNTIME') == '1' or
+            any(key.upper().startswith(('SOURCETREE', 'SOURCE_TREE')) for key in environment) or
+            not _jobs_prompt_sys.stdin.isatty() or not stream.isatty()):
+        return plain
+    red = _jobs_prompt_re.compile(r'(?:输入)?(?:任意|任何)(?:非空)?(?:字符|内容|输入|键)|非空(?:字符|内容|输入)?|其它输入|其他输入|\bType (?:anything|any\S*)|\bPress any key', _jobs_prompt_re.I)
+    green = _jobs_prompt_re.compile(r'(?:直接|仅|只需|只|按下|按)?\s*(?:回车|回車)|\b(?:Enter|Return)\b', _jobs_prompt_re.I)
+    plain, url_tokens = jobs_url_mask(plain)
+    if not question and not red.search(plain) and not green.search(plain):
+        return jobs_url_render(text, color=True)
+
+    def eligible_green(value):
+        match = green.search(value)
+        if match is None:
+            return None
+        prefix = _jobs_prompt_re.sub('[“”‘’「」『』\"\x27]', '', value[:match.start()])
+        if _jobs_prompt_re.search(r'(?:空格|Space)\s*(?:后|再|并|then)?\s*$', prefix, _jobs_prompt_re.I):
+            return None
+        if _jobs_prompt_re.search(r'(?:输入|键入|填写|Type)[^；;|]*[A-Za-z0-9_+-]+\s*(?:后|再|并)?\s*$', prefix, _jobs_prompt_re.I):
+            return None
+        return match
+
+    def segment(value, inherited=0, is_question=False):
+        if not value:
+            return value
+        arbitrary, enter = red.search(value), eligible_green(value)
+        if not inherited and arbitrary and enter and enter.start() < arbitrary.start():
+            left, right = value[:arbitrary.start()], value[arbitrary.start():]
+            connector = _jobs_prompt_re.search(r'(?:或者|或)\s*$', left)
+            if connector:
+                return segment(left[:connector.start()], 0, is_question) + connector.group() + segment(right, 31)
+            return segment(left, 0, is_question) + segment(right, 31)
+        if not inherited and arbitrary and enter and arbitrary.start() < enter.start():
+            connector = _jobs_prompt_re.search(r'或\s*(?:直接|仅|只需|只|按下|按)?(?:回车|回車)', value)
+            if connector:
+                return segment(value[:connector.start()], 31, is_question) + '或' + segment(value[connector.start() + 1:])
+        match = arbitrary or enter
+        kind = inherited or (31 if arbitrary else 32 if enter else 0)
+        if not kind:
+            return ('\x1b[1;36m' + value + '\x1b[0m') if is_question and value.strip() else value
+        start = 0 if inherited else match.start()
+        prefix = value[:start]
+        if is_question and prefix.strip():
+            prefix = '\x1b[1;36m' + prefix + '\x1b[0m'
+        return prefix + f'\x1b[1;{kind}m' + value[start:] + '\x1b[0m'
+
+    output, inherited, depth, question_body = [], 0, 0, bool(question)
+    parts = _jobs_prompt_re.split(r'([；;/|，,、？?：:=＝（）()\[\]【】\n])', plain)
+    for index in range(0, len(parts), 2):
+        part = parts[index]
+        output.append(segment(part, inherited, question_body))
+        if inherited or red.search(part) or eligible_green(part):
+            question_body = False
+        if index + 1 >= len(parts):
+            break
+        boundary = parts[index + 1]
+        output.append(boundary)
+        if boundary in '（([【':
+            depth += 1
+            inherited = 31 if red.search(part) else 32 if eligible_green(part) else inherited
+        elif boundary in '）)]】':
+            depth = max(0, depth - 1)
+        elif boundary in '：:=＝':
+            if not inherited:
+                inherited = 31 if red.search(part) else 32 if eligible_green(part) else 0
+        elif not depth:
+            inherited = 0
+    formatted = ''.join(output)
+    for token, url in url_tokens:
+        formatted = formatted.replace(token, url)
+    return jobs_url_render(formatted, color=True)
+
+
+def jobs_prompt_print(*values, sep=' ', end='\n', file=None, flush=False):
+    stream = _jobs_prompt_sys.stdout if file is None else file
+    print(jobs_prompt_render(sep.join(str(value) for value in values), stream), end=end, file=stream, flush=flush)
+# JOBS_INPUT_CHOICE_STYLE_END
+
+
 REPO_URL = 'https://github.com/JobsKits/VScodeConfigByFlutter.git'
 CONFIG_FILES = ('settings.json', 'extensions.json', 'launch.json', 'tasks.json')
 ROOT = Path(sys.argv[1]).resolve(strict=True)
 
 
+# 首屏说明与原有危险确认共用一次交互；演练不联网、不创建文件。
+def show_script_intro():
+    jobs_prompt_print('\033[1;31m【MacOS】💉VSCode配置注入@当前项目.command\033[0m')
+    jobs_prompt_print('\033[0;34m核心用途：下载四份 VS Code 配置，校验后替换当前工程 .vscode。\033[0m')
+    jobs_prompt_print('\033[0;34m影响范围：' + str(ROOT / '.vscode') + '；原配置保留为独立备份。\033[0m')
+    jobs_prompt_print('\033[0;34m来源：' + REPO_URL + '\033[0m')
+    jobs_prompt_print('\033[0;34m日志：进度和备份路径显示于当前终端；Ctrl+C 取消。\033[0m')
+
+
+# 同盘 staging 完成下载和验证后才替换，失败时保留或恢复原目录。
 def inject(dry_run):
+    show_script_intro()
     target = ROOT / '.vscode'
     if target.is_symlink() or (target.exists() and not target.is_dir()):
         raise RuntimeError('.vscode 必须是实际目录；不跟随符号链接。')
-    print('目标：' + str(target), flush=True)
-    print('来源：' + REPO_URL, flush=True)
-    print('仅导入 settings / extensions / launch / tasks.json；旧 .vscode 将完整保留为备份。', flush=True)
+    jobs_prompt_print('目标：' + str(target), flush=True)
+    jobs_prompt_print('来源：' + REPO_URL, flush=True)
+    jobs_prompt_print('仅导入 settings / extensions / launch / tasks.json；旧 .vscode 将完整保留为备份。', flush=True)
     if dry_run:
-        print('预览结束，未联网、未修改文件。')
+        jobs_prompt_print('预览结束，未联网、未修改文件。')
         return
     if not sys.stdin.isatty():
         raise RuntimeError('写入需交互终端确认；非交互检查请使用 --dry-run。')
-    if input('精确输入 YES 下载并替换；其它输入取消：') != 'YES':
-        print('已取消。')
+    if input(jobs_prompt_render('精确输入 YES 下载并替换；其它输入取消：', question=True)) != 'YES':
+        jobs_prompt_print('已取消。')
         return
     for variable in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'):
         if os.environ.get(variable):
@@ -518,20 +797,20 @@ def inject(dry_run):
             if target.exists():
                 backup = Path(tempfile.mkdtemp(prefix='.vscode-backup-', dir=ROOT)) / '.vscode'
                 target.rename(backup)
-                print('原配置备份：' + str(backup), flush=True)
+                jobs_prompt_print('原配置备份：' + str(backup), flush=True)
             ready.rename(target)
         except BaseException:
             if backup is not None and backup.exists():
                 if not target.exists() and not target.is_symlink():
                     backup.rename(target)
                     backup.parent.rmdir()
-                    print('替换失败，已恢复原配置。', file=sys.stderr)
+                    jobs_prompt_print('替换失败，已恢复原配置。', file=sys.stderr)
                 else:
-                    print('替换失败，原配置保留于：' + str(backup), file=sys.stderr)
+                    jobs_prompt_print('替换失败，原配置保留于：' + str(backup), file=sys.stderr)
             raise
-    print('完成：' + str(target))
+    jobs_prompt_print('完成：' + str(target))
     if backup is not None:
-        print('确认新配置可用后可自行归档备份：' + str(backup))
+        jobs_prompt_print('确认新配置可用后可自行归档备份：' + str(backup))
 
 
 parser = argparse.ArgumentParser(description='安全下载并替换脚本所在目录的 VS Code 配置')
@@ -543,14 +822,20 @@ if dry_run not in {'0', '1'}:
 try:
     inject(args.dry_run or dry_run == '1')
 except (KeyboardInterrupt, EOFError):
-    print('已取消；如已显示备份路径，请核对该目录。', file=sys.stderr)
+    jobs_prompt_print('已取消；如已显示备份路径，请核对该目录。', file=sys.stderr)
     sys.exit(130)
 except (OSError, RuntimeError, UnicodeError, subprocess.SubprocessError) as error:
-    print('配置注入失败：' + str(error), file=sys.stderr)
+    jobs_prompt_print('配置注入失败：' + str(error), file=sys.stderr)
     sys.exit(1)
 PYTHON
 )"
   command python3 -c "$injector_code" "$SCRIPT_DIR" "$@"
+}
+
+# 入口只编排职责，错误码由各步骤原样向上传递。
+main() {
+  ensure_python_runtime || return $? # 核对现有 Python 3。
+  run_configuration_injector "$@" # 解析参数、自述确认并执行配置事务。
 }
 
 main "$@"

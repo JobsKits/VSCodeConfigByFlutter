@@ -29,14 +29,14 @@
 ├── launch.json                            # 调试启动配置
 ├── settings.json                          # 项目编辑设置
 ├── tasks.json                             # 项目任务
-└── 【MacOS】💉VSCode配置注入@当前项目.command
+└── 【MacOS】💉VSCode配置注入@当前项目.command/
 ```
 
 ## 二、<span id="repository-script-flows">配置注入脚本</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-### <span id="jobs-toc-heading-3" data-jobs-toc="v2">[【MacOS】💉VSCode配置注入@当前项目.command](./【MacOS】💉VSCode配置注入@当前项目.command)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-3" data-jobs-toc="v2">[【MacOS】💉VSCode配置注入@当前项目.command](./【MacOS】💉VSCode配置注入@当前项目.command/【MacOS】💉VSCode配置注入@当前项目.command)</span><!-- jobs-toc:heading-end -->
 
-> **目的：** 下载本仓指定的配置版本，并替换脚本所在目录的 `.vscode`。
+> **目的：** 下载本仓指定的配置版本，并替换脚本包装目录上一级工程的 `.vscode`。
 
 * 把入口放到目标项目根目录后运行，目标始终是脚本所在目录；精确输入 `YES` 才下载并替换。需要 Python 3 与 Git。
 * `--dry-run` / `DRY_RUN=1` 只显示目标和来源，不联网、不写文件；非交互写入会被拒绝。
@@ -46,7 +46,7 @@
 * 备份保留在项目内，核对新配置后自行归档。目标 `.vscode` 为符号链接、外部 Git 定位变量或配置缺失时停止；不要在运行期间同时编辑该目录。
 
 ```sh
-./【MacOS】💉VSCode配置注入@当前项目.command --dry-run
+./【MacOS】💉VSCode配置注入@当前项目.command/【MacOS】💉VSCode配置注入@当前项目.command --dry-run
 ```
 
 **终端配色保护：** 独立运行时，在支持完整保存与恢复配色的交互终端中临时使用黑底白字及统一强调色；正常结束、失败或可捕获中断后恢复进入前的配色，不修改终端全局偏好或 Shell 启动配置。不支持完整保护、无交互终端、`NO_COLOR`、既有纯文本模式和 Sourcetree 场景不切换配色，并沿用纯文本输出约定。强制终止（如 `kill -9`）无法由脚本自身保证恢复，请使用运行时显示的独立恢复入口。
