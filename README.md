@@ -9,18 +9,21 @@
 <details>
 <summary>📚 目录（点击展开 / 收起）</summary>
 
+- [🔥 前言](#jobs-toc-heading-1)
 - [一、目录结构](#repository-layout)
 - [二、配置注入脚本](#repository-script-flows)
-  - [【MacOS】💉VSCode配置注入@当前项目.command](#jobs-toc-heading-3)
+  - [【MacOS】💉VSCode配置注入@当前项目.command](#jobs-toc-heading-4)
 
 </details>
 <!-- jobs-toc:end -->
 
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
+
+> 当前总行数：24（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
 [目录结构](#repository-layout) · [配置注入流程](#repository-script-flows)
 
 本仓集中保存 Flutter 项目的 Visual Studio Code 配置与注入入口。
-
-`settings.json` 的 CMake 源码目录为 `${workspaceFolder}/linux`，按当前打开的 Flutter 工程解析，不依赖配置作者的仓库位置；工程需包含 Linux 平台目录才能使用这项构建配置。变量语义见 [CMake Tools 官方说明](https://github.com/microsoft/vscode-cmake-tools/blob/main/docs/cmake-settings.md)。FVM / Dart SDK 位置同样使用工程内相对路径；复制工程时须按其版本配置准备实际 SDK。
 
 ## 一、<span id="repository-layout">目录结构</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
@@ -34,9 +37,11 @@
 └── 【MacOS】💉VSCode配置注入@当前项目.command/
 ```
 
+`settings.json` 的 CMake 源码目录为 `${workspaceFolder}/linux`，按当前打开的 Flutter 工程解析，不依赖配置作者的仓库位置；工程需包含 Linux 平台目录才能使用这项构建配置。变量语义见 [CMake Tools 官方说明](https://github.com/microsoft/vscode-cmake-tools/blob/main/docs/cmake-settings.md)。FVM / Dart SDK 位置同样使用工程内相对路径；复制工程时须按其版本配置准备实际 SDK。
+
 ## 二、<span id="repository-script-flows">配置注入脚本</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-### <span id="jobs-toc-heading-3" data-jobs-toc="v2">[【MacOS】💉VSCode配置注入@当前项目.command](./【MacOS】💉VSCode配置注入@当前项目.command/【MacOS】💉VSCode配置注入@当前项目.command)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-4" data-jobs-toc="v2">[【MacOS】💉VSCode配置注入@当前项目.command](./【MacOS】💉VSCode配置注入@当前项目.command/【MacOS】💉VSCode配置注入@当前项目.command)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 下载本仓指定的配置版本，并替换脚本包装目录上一级工程的 `.vscode`。
 
