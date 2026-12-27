@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-Hans" data-kind="tools">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>VSCodeConfigByFlutter · Flutter 编辑器配置</title>
+  <meta name="description" content="为 Flutter 工作区设置 SDK 路径、推荐扩展、调试和任务。先预览目标，再决定是否替换项目的 .vscode。">
+  <link rel="canonical" href="https://jobskits.github.io/VSCodeConfigByFlutter/">
+  <link rel="stylesheet" href="./site.css">
+  <script defer src="./content.js"></script>
+  <script defer src="./Scene.runtime.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body id="home">
+  <header>
+    <div class="bar wrap">
+      <a class="brand" href="#home"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l6 6-6 6m8 0h6"/></svg></span>JobsKits</a>
+      <nav></nav>
+      <div class="preferences">
+        <button id="theme" aria-controls="options" aria-expanded="false">主题</button>
+        <button id="language" aria-controls="options" aria-expanded="false">语言</button>
+      </div>
+      <div class="options" id="options" hidden></div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="hero">
+      <div>
+        <div class="kicker">VSCodeConfigByFlutter</div>
+        <h1>Flutter 编辑器配置</h1>
+        <p>为 Flutter 工作区设置 SDK 路径、推荐扩展、调试和任务。先预览目标，再决定是否替换项目的 .vscode。</p>
+        <div class="actions"><a href="https://github.com/JobsKits/VSCodeConfigByFlutter" target="_blank" rel="noopener" class="button primary">GitHub ↗</a></div>
+      </div>
+      <div class="stage">
+        <canvas tabindex="0" aria-label="选择层"></canvas>
+        <div class="fallback" aria-hidden="true"><b>01</b><b>02</b><b>03</b></div>
+        <div class="switch"><button id="prev" aria-label="上一项"></button><a target="_blank" rel="noopener noreferrer" href="https://github.com/JobsKits/VSCodeConfigByFlutter" aria-live="polite">GitHub ↗</a><button id="next" aria-label="下一项"></button></div>
+      </div>
+    </div>
+    <div id="sections"></div>
+    <noscript><ul><li><a target="_blank" rel="noopener" href="https://github.com/JobsKits/VSCodeConfigByFlutter/blob/main/settings.json">工作区设置</a></li><li><a target="_blank" rel="noopener" href="https://github.com/JobsKits/VSCodeConfigByFlutter/blob/main/launch.json">调试入口</a></li><li><a target="_blank" rel="noopener" href="https://github.com/JobsKits/VSCodeConfigByFlutter/tree/main/%E3%80%90MacOS%E3%80%91%F0%9F%92%89VSCode%E9%85%8D%E7%BD%AE%E6%B3%A8%E5%85%A5%40%E5%BD%93%E5%89%8D%E9%A1%B9%E7%9B%AE.command">安全替换</a></li></ul></noscript>
+  </main>
+  <footer class="end wrap" id="footer"></footer>
+  <div class="jump" hidden><button id="top" aria-label="回到顶部"></button><button id="bottom" aria-label="到达页尾"></button></div>
+</body>
+</html>

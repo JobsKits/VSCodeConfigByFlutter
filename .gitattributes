@@ -4,3 +4,11 @@
 "/README.md" filter=jobs-markdown-toc
 "/\343\200\220MacOS\343\200\221\360\237\222\211VSCode\351\205\215\347\275\256\346\263\250\345\205\245@\345\275\223\345\211\215\351\241\271\347\233\256.command/README.md" filter=jobs-markdown-toc
 # jobs-markdown-toc:end
+
+# Public project website
+"/.官网/index.html" jobs-pages text eol=lf
+"/.官网/app.js" jobs-pages text eol=lf
+"/.官网/content.js" jobs-pages text eol=lf
+"/.官网/site.css" jobs-pages text eol=lf
+"/.官网/Scene.runtime.js" jobs-pages text eol=lf linguist-generated -whitespace
+"/.官网/Vendor/LICENSE" jobs-pages text eol=lf
